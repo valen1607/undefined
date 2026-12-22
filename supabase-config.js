@@ -1,8 +1,6 @@
-// ตั้งค่าด้วย Project URL และ Publishable Key (หรือ anon key) เท่านั้น
-window.GANGCHECK_SUPABASE={
-  url:"https://fapdunobzaqtljwqqgbl.supabase.co",
-  publishableKey:"",
-  // ตรงกับ Site URL / Redirect URLs ใน Supabase Authentication
-  redirectUrl:"",
-  adminEmailSuffix:"@gangcheck.example.com"
+window.GANGCHECK_SUPABASE = {
+  url: "https://fapdunobzaqtljwqqgbl.supabase.co",
+  publishableKey: "sb_publishable_7bFnihmln57Ow7hE_4y-Xg_2lw5FWkL",
+  redirectUrl: "",
+  adminEmailSuffix: "@gangcheck.com"
 };
