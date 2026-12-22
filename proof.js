@@ -1,0 +1,20 @@
+(() => {
+ const max=500000;
+ const validURL=s=>typeof s==='string'&&/^https:\/\/[^\s]+$/i.test(s)&&s.length<=1000;
+ const logoHTML=()=>'<img class="gang-logo-image" src="gang-logo.webp" alt="โลโก้แก๊ง" referrerpolicy="no-referrer">';
+ function applyBrand(url){document.querySelectorAll('.gang-logo-image').forEach(img=>{img.onerror=()=>{img.onerror=null;img.src='gang-logo.webp'};img.src=validURL(url)?url:'gang-logo.webp'})}
+ function exif(buf){
+  const v=new DataView(buf),n=v.byteLength;const ascii=(i,k)=>{if(i<0||i+k>n)return '';return String.fromCharCode(...new Uint8Array(buf,i,k))};let starts=[];
+  if(n>2&&v.getUint16(0)===0xffd8){let i=2;while(i+4<n&&v.getUint8(i)===255){let m=v.getUint8(i+1);if(m===0xda||m===0xd9)break;let size=v.getUint16(i+2);if(size<2||i+2+size>n)break;if(m===0xe1&&ascii(i+4,6)==='Exif\0\0')starts.push(i+10);i+=2+size}}
+  else if(n>8&&v.getUint32(0)===0x89504e47){let i=8;while(i+12<=n){let l=v.getUint32(i),t=ascii(i+4,4);if(i+12+l>n)break;if(t==='eXIf')starts.push(i+8);i+=12+l}}
+  else if(n>12&&ascii(0,4)==='RIFF'&&ascii(8,4)==='WEBP'){let i=12;while(i+8<=n){let t=ascii(i,4),l=v.getUint32(i+4,true);if(i+8+l>n)break;if(t==='EXIF')starts.push(i+8+(ascii(i+8,6)==='Exif\0\0'?6:0));i+=8+l+(l%2)}}
+  for(const start of starts){try{let little=ascii(start,2)==='II';if(!little&&ascii(start,2)!=='MM')continue;let u16=o=>v.getUint16(start+o,little),u32=o=>v.getUint32(start+o,little);if(u16(2)!==42)continue;let fields={};function scan(off){let count=Math.min(u16(off),1000);for(let j=0;j<count;j++){let at=off+2+j*12,tag=u16(at),typ=u16(at+2),len=u32(at+4);if(tag===0x8769&&typ===4)fields.pointer=u32(at+8);if([0x9003,0x9011].includes(tag)&&typ===2&&len>0&&len<=64){let pos=len<=4?at+8:u32(at+8);fields[tag]=ascii(start+pos,len).replace(/\0.*$/,'').trim()}}}scan(u32(4));if(fields.pointer)scan(fields.pointer);let dt=fields[0x9003]||'',tz=fields[0x9011]||'';if(/^\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}$/.test(dt)){if(!/^[+-]\d{2}:\d{2}$/.test(tz))tz='';return {captureTime:dt,captureOffset:tz}}}catch{}}
+  return {captureTime:'',captureOffset:''}
+ }
+ async function prepare(file){if(!file||file.size>20*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('เลือกรูป JPG, PNG หรือ WEBP ขนาดไม่เกิน 20 MB');
+  const buffer=await file.arrayBuffer(),metadata=exif(buffer),image=await createImageBitmap(file);let ratio=Math.min(1,1920/Math.max(image.width,image.height));const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');let photo='';try{for(let pass=0;pass<8;pass++){canvas.width=Math.max(1,Math.round(image.width*ratio));canvas.height=Math.max(1,Math.round(image.height*ratio));ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);photo=canvas.toDataURL('image/jpeg',Math.max(.48,.88-pass*.07));if(photo.length<=max)break;ratio*=.84}if(photo.length>max)throw Error('รูปมีขนาดใหญ่เกินไป');let hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(photo)))).map(x=>x.toString(16).padStart(2,'0')).join('');return {photo,hash,...metadata,fileModified:Number.isFinite(file.lastModified)?file.lastModified:0,width:canvas.width,height:canvas.height}}finally{image.close()}
+ }
+ function format(v){return typeof v==='number'&&v>0?new Date(v).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ไม่พบข้อมูล'}
+ function compare(p,submittedAt){if(!p.captureTime)return 'ไม่พบเวลาถ่าย EXIF (ภาพเกมอาจไม่มี EXIF)';if(!p.captureOffset)return 'EXIF ไม่มีเขตเวลา จึงยืนยันความต่างเวลาไม่ได้';let ts=Date.parse(p.captureTime.replace(/^(\d{4}):(\d{2}):(\d{2}) /,'$1-$2-$3T')+p.captureOffset);if(!Number.isFinite(ts)||!submittedAt)return 'ไม่สามารถเปรียบเทียบเวลาได้';let diff=Math.round((submittedAt-ts)/60000);return diff<0?'เวลา EXIF อยู่หลังเวลาส่ง '+Math.abs(diff)+' นาที':diff>15?'EXIF เก่ากว่าเวลาส่ง '+diff+' นาที — ควรตรวจเพิ่ม':'EXIF ต่างจากเวลาส่งประมาณ '+diff+' นาที (ข้อมูลแก้ไขได้)'}
+ window.GangProof={prepare,format,compare,logoHTML,applyBrand,validURL};
+})();
